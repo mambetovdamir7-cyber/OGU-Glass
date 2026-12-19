@@ -183,6 +183,20 @@ class MainActivity : Activity() {
     }
 
     private fun settingsTab() {
+        content.addView(sectionTitle("Моё расписание"))
+        content.addView(card {
+            addView(label("Выбери факультет или институт, курс и группу. Списки загружаются с сайта ОГУ.", 13f, 0xFFB8BBC8.toInt(), false))
+            addView(label("Факультет / институт: " + selectedFacultyName(), 14f, Color.WHITE, true))
+            inlineButton(this, "Выбрать факультет") { chooseFaculty() }
+            addView(label("Курс: " + selectedCourseName(), 14f, Color.WHITE, true))
+            inlineButton(this, "Выбрать курс") { chooseCourse() }
+            addView(label("Группа: " + selectedGroupName(), 14f, Color.WHITE, true))
+            inlineButton(this, "Выбрать группу") { chooseGroup() }
+            inlineButton(this, "Сохранить и загрузить расписание") { refreshSchedule() }
+            if (catalogLoading) addView(label("Загружаем справочники ОГУ…", 12f, 0xFF9B9DAA.toInt(), false))
+            if (faculties.isEmpty() && !catalogLoading) inlineButton(this, "Загрузить список факультетов") { loadCatalogs() }
+        })
+        if (faculties.isEmpty() && !catalogLoading) loadCatalogs()
         content.addView(sectionTitle("Настройки внешнего вида"))
         content.addView(card {
             addView(label("Стиль оформления", 16f, Color.WHITE, true))
