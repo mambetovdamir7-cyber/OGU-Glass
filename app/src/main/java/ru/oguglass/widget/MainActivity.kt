@@ -180,9 +180,9 @@ class MainActivity : Activity() {
             addView(label("Тёмное стекло", 13f, 0xFFB8BBC8.toInt(), false).apply {
                 setPadding(0, dp(10), 0, dp(4))
             })
-            actionButton("Графитовый") { saveAppearance("graphite", prefs.getInt("glass_alpha", 210)) }
-            actionButton("Чёрное стекло") { saveAppearance("black", prefs.getInt("glass_alpha", 210)) }
-            actionButton("Серебристое стекло") { saveAppearance("silver", prefs.getInt("glass_alpha", 210)) }
+            inlineButton(this, "Графитовый") { saveAppearance("graphite", prefs.getInt("glass_alpha", 210)) }
+            inlineButton(this, "Чёрное стекло") { saveAppearance("black", prefs.getInt("glass_alpha", 210)) }
+            inlineButton(this, "Серебристое стекло") { saveAppearance("silver", prefs.getInt("glass_alpha", 210)) }
         })
         content.addView(card {
             addView(label("Прозрачность виджетов", 16f, Color.WHITE, true))
@@ -204,7 +204,7 @@ class MainActivity : Activity() {
         content.addView(card {
             addView(label("Данные расписания", 16f, Color.WHITE, true))
             addView(label("Институт наук о Земле · 1 курс · 26Гео(б)ОМВТ", 13f, 0xFFB8BBC8.toInt(), false))
-            actionButton("Обновить расписание") { refreshSchedule() }
+            inlineButton(this, "Обновить расписание") { refreshSchedule() }
         })
         content.addView(label("Автообновление виджетов — примерно раз в 30 минут и при открытии приложения.", 12f, 0xFF9295A3.toInt(), false).apply {
             setPadding(dp(2), dp(12), 0, 0)
@@ -270,10 +270,19 @@ class MainActivity : Activity() {
             setPadding(dp(17), dp(16), dp(17), dp(16))
             background = rounded(cardColor(), 22)
             build()
-            val lp = LinearLayout.LayoutParams(-1, -2)
-            lp.bottomMargin = dp(12)
-            content.addView(this, lp)
         }
+
+    private fun inlineButton(parent: LinearLayout, title: String, action: () -> Unit) {
+        val button = Button(this).apply {
+            text = title
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            background = rounded(0xFF343744.toInt(), 14)
+            setOnClickListener { action() }
+        }
+        parent.addView(button, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+    }
 
     private fun actionButton(title: String, action: () -> Unit) {
         val button = Button(this).apply {
