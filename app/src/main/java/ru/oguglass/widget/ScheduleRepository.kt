@@ -17,6 +17,30 @@ object ScheduleRepository {
     private const val BASE = "https://osu.ru/pages/schedule/"
     private const val GROUP_NAME = "26Гео(б)ОМВТ"
 
+    data class Option(val id: String, val name: String)
+
+    fun getFaculties(): List<Option> =
+        records(api("who" to "1", "request" to "facult"))
+            .mapNotNull { item ->
+                val optionId = id(item)
+                val name = text(item, "name", "title", "full_name")
+                if (optionId.isBlank() || name.isBlank()) null else Option(optionId, name)
+            }.distinctBy { it.id }.sortedBy { it.name.lowercase(Locale("ru")) }
+
+    fun getCourses(facultyId: String): List<Option> =
+        records(api("facult" to facultyId)).mapNotNull { item ->
+            val optionId = id(item)
+            val name = text(item, "name", "title")
+            if (optionId.isBlank() || name.isBlank()) null else Option(optionId, name)
+        }.distinctBy { it.id }.sortedBy { it.name }
+
+    fun getGroups(facultyId: String, courseId: String): List<Option> =
+        records(api("facult" to facultyId, "potok" to courseId)).mapNotNull { item ->
+            val optionId = id(item)
+            val name = text(item, "name", "title")
+            if (optionId.isBlank() || name.isBlank()) null else Option(optionId, name)
+        }.distinctBy { it.id }.sortedBy { it.name }
+
     private fun request(params: Map<String, String>): String {
         val query = params.entries.joinToString("&") {
             URLEncoder.encode(it.key, "UTF-8") + "=" + URLEncoder.encode(it.value, "UTF-8")
@@ -130,36 +154,25 @@ object ScheduleRepository {
         return match.groupValues[1].toInt() * 60 + match.groupValues[2].toInt()
     }
 
+
     fun loadForWidget(): String {
-        val faculties = records(api("who" to "1", "request" to "facult"))
-        val faculty = faculties.firstOrNull { item ->
-            val label = normalize(text(item, "title", "name", "full_name"))
+        val faculty = getFaculties().firstOrNull {
+            val label = normalize(it.name)
             label.contains(normalize("ИНоЗем")) ||
                 label.contains(normalize("Институт наук о Земле")) ||
                 label.contains(normalize("Институт наук о Земли"))
         } ?: throw IllegalStateException("ИНоЗем не найден в справочнике ОГУ.")
-        val facultyId = id(faculty).ifBlank {
-            throw IllegalStateException("Сервис ОГУ не вернул код института.")
-        }
-
-        val potoks = records(api("facult" to facultyId))
-        val potok = potoks.firstOrNull { item ->
-            val label = normalize(text(item, "name", "title"))
+        val course = getCourses(faculty.id).firstOrNull {
+            val label = normalize(it.name)
             label.contains("1курс") || label.contains("первыйкурс")
-        } ?: throw IllegalStateException("Поток 1 курса не найден в справочнике ОГУ.")
-        val potokId = id(potok).ifBlank {
-            throw IllegalStateException("Сервис ОГУ не вернул код потока.")
-        }
-
-        val groups = records(api("facult" to facultyId, "potok" to potokId))
-        val wanted = normalize(GROUP_NAME)
-        val group = groups.firstOrNull { item ->
-            normalize(text(item, "name", "title")).contains(wanted)
+        } ?: throw IllegalStateException("Первый курс не найден в справочнике ОГУ.")
+        val group = getGroups(faculty.id, course.id).firstOrNull {
+            normalize(it.name).contains(normalize(GROUP_NAME))
         } ?: throw IllegalStateException("Группа $GROUP_NAME не найдена в списке ОГУ.")
-        val groupId = id(group).ifBlank {
-            throw IllegalStateException("Сервис ОГУ не вернул код группы.")
-        }
+        return loadForWidget(faculty.id, course.id, group.id)
+    }
 
+    fun loadForWidget(facultyId: String, courseId: String, groupId: String): String {
         val lessons = records(api("group" to groupId))
         val now = System.currentTimeMillis()
         val upcoming = lessons.mapNotNull { lesson ->
@@ -168,12 +181,9 @@ object ScheduleRepository {
             Triple(date, lesson, timeSort(text(lesson, "DESCRIPTION", "TIME")))
         }.sortedWith(compareBy<Triple<Date, JSONObject, Int>> { it.first }.thenBy { it.third })
 
-        if (upcoming.isEmpty()) {
-            return "На ближайшие дни занятий в официальном расписании не найдено."
-        }
-
+        if (upcoming.isEmpty()) return "На ближайшие дни занятий в официальном расписании не найдено."
         val dateFormat = SimpleDateFormat("EEEE, d MMMM", Locale("ru"))
-        return upcoming.take(6).joinToString("\n\n") { (date, lesson, _) ->
+        return upcoming.take(30).joinToString("\n\n") { (date, lesson, _) ->
             val time = text(lesson, "DESCRIPTION").ifBlank { "Время уточняется" }
             val subject = text(lesson, "NAMESUBJ", "SHORT_NAME_SUB").ifBlank { "Занятие" }
             val teacher = text(lesson, "FIO_SOKR", "FIO")
@@ -186,4 +196,5 @@ object ScheduleRepository {
             }
         }
     }
+
 }
