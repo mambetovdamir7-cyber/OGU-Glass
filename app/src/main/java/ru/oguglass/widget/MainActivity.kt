@@ -73,21 +73,23 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(4))
+            setPadding(0, dp(9), 0, dp(7))
             background = rounded(cardColor(), 22)
         }
         listOf("Главная", "Расписание", "Виджеты", "Настройки").forEach { tab ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(3), dp(7), dp(3), dp(7))
+                setPadding(dp(3), dp(8), dp(3), dp(8))
                 val tint = if (selectedTab == tab) accentColor() else secondaryTextColor()
-                addView(NavIconView(tab, tint), LinearLayout.LayoutParams(dp(24), dp(24)))
+                addView(NavIconView(tab, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
                 addView(TextView(this@MainActivity).apply {
                     text = tab
                     gravity = Gravity.CENTER
-                    textSize = 10f
+                    textSize = 12f
                     setTextColor(tint)
+                    setPadding(0, dp(3), 0, 0)
+                    includeFontPadding = false
                 })
                 setOnClickListener {
                     selectedTab = tab
