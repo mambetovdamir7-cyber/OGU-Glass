@@ -111,8 +111,8 @@ class MainActivity : Activity() {
     private fun homeTab() {
         content.addView(sectionTitle("Моя группа"))
         content.addView(card {
-            addView(label("26Гео(б)ОМВТ", 22f, Color.WHITE, true))
-            addView(label("Институт наук о Земле · 1 курс", 13f, 0xFFB8BBC8.toInt(), false))
+            addView(label(selectedGroupName(), 22f, Color.WHITE, true))
+            addView(label(selectedFacultyName() + " · " + selectedCourseName(), 13f, 0xFFB8BBC8.toInt(), false))
         })
         content.addView(sectionTitle("Ближайшее занятие"))
         val entries = scheduleEntries()
@@ -142,7 +142,7 @@ class MainActivity : Activity() {
 
     private fun scheduleTab() {
         content.addView(sectionTitle("Расписание группы"))
-        content.addView(label("26Гео(б)ОМВТ · 1 курс · ИНоЗем", 13f, 0xFFB8BBC8.toInt(), false))
+        content.addView(label(selectedGroupName() + " · " + selectedCourseName() + " · " + selectedFacultyName(), 13f, 0xFFB8BBC8.toInt(), false))
         actionButton("Обновить с сайта ОГУ") { refreshSchedule() }
         val entries = scheduleEntries()
         if (entries.isEmpty()) {
@@ -227,7 +227,7 @@ class MainActivity : Activity() {
         })
         content.addView(card {
             addView(label("Данные расписания", 16f, Color.WHITE, true))
-            addView(label("Институт наук о Земле · 1 курс · 26Гео(б)ОМВТ", 13f, 0xFFB8BBC8.toInt(), false))
+            addView(label(selectedFacultyName() + " · " + selectedCourseName() + " · " + selectedGroupName(), 13f, 0xFFB8BBC8.toInt(), false))
             inlineButton(this, "Обновить расписание") { refreshSchedule() }
         })
         content.addView(label("Автообновление виджетов — примерно раз в 30 минут и при открытии приложения.", 12f, 0xFF9295A3.toInt(), false).apply {
