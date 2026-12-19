@@ -1,1 +1,1 @@
-# OGU-Glass
+# OGU Glass\n\nAndroid home-screen schedule widget for Orenburg State University.\n\nTarget group: **26Гео(б)ОМВТ**, Institute of Earth Sciences, first year.\n\nThe repository contains an Android starter project and a GitHub Actions workflow for building a debug APK. The current starter displays a setup/status message. Live timetable synchronization is not yet connected or verified.\n
