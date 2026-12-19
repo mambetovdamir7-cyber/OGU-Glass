@@ -45,7 +45,7 @@ class MainActivity : Activity() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(28), dp(20), dp(12))
-            setBackgroundColor(Color.rgb(9, 10, 14))
+            setBackgroundColor(screenColor())
         }
         root = page
         page.addView(label("OGU GLASS", 12f, 0xFFB9BAC7.toInt(), true))
@@ -71,7 +71,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(4))
-            background = rounded(0xFF171820.toInt(), 22)
+            background = rounded(cardColor(), 22)
         }
         listOf("Главная", "Расписание", "Виджеты", "Настройки").forEach { tab ->
             val item = TextView(this).apply {
@@ -83,7 +83,7 @@ class MainActivity : Activity() {
                 }
                 gravity = Gravity.CENTER
                 textSize = 10f
-                setTextColor(if (selectedTab == tab) Color.WHITE else 0xFF9295A3.toInt())
+                setTextColor(if (selectedTab == tab) accentColor() else secondaryTextColor())
                 setPadding(dp(3), dp(7), dp(3), dp(7))
                 setOnClickListener {
                     selectedTab = tab
@@ -196,6 +196,32 @@ class MainActivity : Activity() {
         })
         if (faculties.isEmpty() && !catalogLoading) loadCatalogs()
         content.addView(sectionTitle("Настройки внешнего вида"))
+        content.addView(card {
+            addView(label("Тема приложения", 16f, Color.WHITE, true))
+            addView(label("Выбери общий стиль интерфейса", 12f, 0xFFB8BBC8.toInt(), false))
+            inlineButton(this, "Выбрать тему · " + themeName()) { chooseTheme() }
+            addView(label("Акцентный цвет", 15f, Color.WHITE, true).apply { setPadding(0, dp(12), 0, dp(4)) })
+            val colors = listOf(
+                "Фиолетовый" to "#8B7CFF",
+                "Синий" to "#4F8CFF",
+                "Бирюзовый" to "#28B9C9",
+                "Зелёный" to "#27A879",
+                "Розовый" to "#D65C9B",
+                "Оранжевый" to "#D97745"
+            )
+            colors.forEach { (name, hex) ->
+                val colorButton = Button(this@MainActivity).apply {
+                    text = "●  $name"
+                    isAllCaps = false
+                    textSize = 13f
+                    setTextColor(Color.parseColor(hex))
+                    background = rounded(cardColor(), 14)
+                    minHeight = dp(44)
+                    setOnClickListener { saveThemeColor(hex) }
+                }
+                addView(colorButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+            }
+        })
         content.addView(card {
             addView(label("Стиль оформления", 16f, Color.WHITE, true))
             addView(label("Тёмное стекло", 13f, 0xFFB8BBC8.toInt(), false).apply {
@@ -396,7 +422,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             textSize = 13f
             setTextColor(Color.WHITE)
-            background = rounded(0xFF343744.toInt(), 14)
+            background = rounded(accentColor(), 14)
             setOnClickListener { action() }
         }
         parent.addView(button, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -408,7 +434,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             textSize = 14f
             setTextColor(Color.WHITE)
-            background = rounded(0xFF343744.toInt(), 16)
+            background = rounded(accentColor(), 16)
             setOnClickListener { action() }
         }
         content.addView(button, LinearLayout.LayoutParams(-1, -2).apply {
@@ -417,17 +443,73 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun cardColor(): Int = when (prefs.getString("glass_style", "graphite")) {
+    private fun themeKey() = prefs.getString("app_theme", "graphite").orEmpty()
+
+    private fun themeName() = when (themeKey()) {
+        "black" -> "Чёрная"
+        "midnight" -> "Полночная синяя"
+        "light" -> "Светлая"
+        else -> "Графитовая"
+    }
+
+    private fun chooseTheme() {
+        val names = arrayOf("Графитовая", "Чёрная", "Полночная синяя", "Светлая")
+        val keys = arrayOf("graphite", "black", "midnight", "light")
+        AlertDialog.Builder(this).setTitle("Тема приложения")
+            .setSingleChoiceItems(names, keys.indexOf(themeKey()).coerceAtLeast(0)) { dialog, which ->
+                prefs.edit().putString("app_theme", keys[which]).apply()
+                dialog.dismiss()
+                updateWidgetsAppearance()
+                render()
+            }.setNegativeButton("Отмена", null).show()
+    }
+
+    private fun saveThemeColor(hex: String) {
+        prefs.edit().putString("accent_color", hex).apply()
+        updateWidgetsAppearance()
+        render()
+        Toast.makeText(this, "Цвет сохранён", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun accentColor(): Int = runCatching {
+        Color.parseColor(prefs.getString("accent_color", "#8B7CFF"))
+    }.getOrDefault(0xFF8B7CFF.toInt())
+
+    private fun screenColor(): Int = when (themeKey()) {
+        "black" -> 0xFF050608.toInt()
+        "midnight" -> 0xFF0A1424.toInt()
+        "light" -> 0xFFF2F4F8.toInt()
+        else -> 0xFF090A0E.toInt()
+    }
+
+    private fun primaryTextColor(): Int =
+        if (themeKey() == "light") 0xFF171923.toInt() else Color.WHITE
+
+    private fun secondaryTextColor(): Int =
+        if (themeKey() == "light") 0xFF515767.toInt() else 0xFFB8BBC8.toInt()
+
+    private fun cardColor(): Int = when (themeKey()) {
         "black" -> 0xFF111217.toInt()
-        "silver" -> 0xFF292D36.toInt()
-        else -> 0xFF1D2029.toInt()
+        "midnight" -> 0xFF15243A.toInt()
+        "light" -> 0xFFFFFFFF.toInt()
+        else -> when (prefs.getString("glass_style", "graphite")) {
+            "silver" -> 0xFF292D36.toInt()
+            else -> 0xFF1D2029.toInt()
+        }
     }
 
     private fun label(value: String, size: Float, color: Int, bold: Boolean) =
         TextView(this).apply {
             text = value
             textSize = size
-            setTextColor(color)
+            val resolvedColor = when (color) {
+                Color.WHITE -> primaryTextColor()
+                0xFFB8BBC8.toInt(), 0xFF9B9DAA.toInt(), 0xFF9295A3.toInt(),
+                0xFFB9BAC7.toInt(), 0xFF9FA4B5.toInt() -> secondaryTextColor()
+                0xFFD0D1D9.toInt() -> if (themeKey() == "light") 0xFF343A46.toInt() else color
+                else -> color
+            }
+            setTextColor(resolvedColor)
             if (bold) setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.START
         }
