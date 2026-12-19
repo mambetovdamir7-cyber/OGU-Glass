@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -27,20 +28,25 @@ object ScheduleRepository {
         }
         return try {
             val bytes = connection.inputStream.use { it.readBytes() }
+            // Prefer UTF-8 only when the byte sequence is strictly valid.
+            // Charset scoring by Cyrillic character count misclassifies UTF-8 as CP1251.
+            val utf8 = try {
+                Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+            } catch (_: Exception) { null }
+            if (utf8 != null) return utf8
+
             val declared = connection.contentType
                 ?.substringAfter("charset=", "")
                 ?.substringBefore(";")
                 ?.trim()
-                ?.takeIf { it.isNotBlank() }
-            val choices = listOfNotNull(declared, "UTF-8", "windows-1251", "KOI8-R").distinct()
-            choices.mapNotNull { name ->
-                try { name to String(bytes, Charset.forName(name)) } catch (_: Exception) { null }
-            }.minByOrNull { (_, value) ->
-                // UTF-8 can decode Windows-1251 bytes without throwing, but produces �.
-                value.count { it == '\uFFFD' } * 1000 +
-                    value.count { it == '?' } * 10 -
-                    value.count { it in '\u0400'..'\u04FF' }
-            }?.second ?: bytes.toString(Charsets.UTF_8)
+                ?.takeIf { it.isNotBlank() && !it.equals("UTF-8", true) }
+            val candidates = listOfNotNull(declared, "windows-1251", "KOI8-R").distinct()
+            candidates.firstNotNullOfOrNull { name ->
+                try { String(bytes, Charset.forName(name)) } catch (_: Exception) { null }
+            } ?: bytes.toString(Charsets.UTF_8)
         } finally {
             connection.disconnect()
         }
@@ -138,12 +144,7 @@ object ScheduleRepository {
             }
         }
         if (facultyId.isBlank()) {
-            val examples = facultyNames.take(8).joinToString("; ").take(420)
-            return if (examples.isBlank()) {
-                "Справочник ОГУ не вернул список институтов. Нажми «Обновить расписание» позже."
-            } else {
-                "Институт не распознан. В справочнике: $examples"
-            }
+            return "Не удалось определить институт в справочнике ОГУ. Проверь подключение и попробуй обновить расписание позже."
         }
 
         val potoks = listFrom(request(params("facult" to facultyId)))
