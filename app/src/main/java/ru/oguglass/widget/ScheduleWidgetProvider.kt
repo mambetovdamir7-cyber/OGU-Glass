@@ -35,9 +35,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     val display = if (result.isSuccess) {
                         result.getOrThrow()
                     } else if (cached.isNotBlank()) {
-                        "$cached\\n\\nНе удалось обновить расписание."
+                        "$cached\n\nНе удалось обновить расписание."
                     } else {
-                        "Не удалось загрузить расписание.\\n" +
+                        "Не удалось загрузить расписание.\n" +
                             (result.exceptionOrNull()?.message ?: "Проверь подключение к интернету.")
                     }
                     views.setTextViewText(R.id.lesson_text, fitToSize(manager.getAppWidgetOptions(id), display))
@@ -53,15 +53,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         if (schedule.isBlank()) return schedule
         val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
         val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-        val entries = schedule.split("\\n\\n").filter { it.isNotBlank() }
+        val entries = schedule.split("\n\n").filter { it.isNotBlank() }
         if (entries.isEmpty()) return schedule
         if (width in 1..229 || height in 1..119) return entries.first()
         if (width in 1..319 || height in 1..199) {
             val firstDay = entries.first().substringBefore(" · ")
             return entries.takeWhile { it.substringBefore(" · ") == firstDay }
-                .joinToString("\\n\\n").ifBlank { entries.first() }
+                .joinToString("\n\n").ifBlank { entries.first() }
         }
-        return entries.take(6).joinToString("\\n\\n")
+        return entries.take(6).joinToString("\n\n")
     }
     }
 
