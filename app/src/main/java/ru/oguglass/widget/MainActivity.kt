@@ -12,11 +12,15 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ArrayAdapter
+import android.widget.AdapterView
+import android.widget.Spinner
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("ogu_glass_settings", MODE_PRIVATE) }
@@ -25,6 +29,11 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private var scheduleText: String = ""
     private var selectedTab = "Главная"
+    private val catalogExecutor = Executors.newSingleThreadExecutor()
+    private var catalogLoading = false
+    private var faculties = emptyList<ScheduleRepository.Option>()
+    private var courses = emptyList<ScheduleRepository.Option>()
+    private var groups = emptyList<ScheduleRepository.Option>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
