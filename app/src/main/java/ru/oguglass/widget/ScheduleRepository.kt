@@ -27,15 +27,20 @@ object ScheduleRepository {
         }
         return try {
             val bytes = connection.inputStream.use { it.readBytes() }
-            val charset = connection.contentType
+            val declared = connection.contentType
                 ?.substringAfter("charset=", "")
                 ?.substringBefore(";")
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
-            val choices = listOfNotNull(charset, "UTF-8", "windows-1251", "KOI8-R").distinct()
-            choices.firstNotNullOfOrNull { name ->
-                try { String(bytes, Charset.forName(name)) } catch (_: Exception) { null }
-            } ?: bytes.toString(Charsets.UTF_8)
+            val choices = listOfNotNull(declared, "UTF-8", "windows-1251", "KOI8-R").distinct()
+            choices.mapNotNull { name ->
+                try { name to String(bytes, Charset.forName(name)) } catch (_: Exception) { null }
+            }.minByOrNull { (_, value) ->
+                // UTF-8 can decode Windows-1251 bytes without throwing, but produces �.
+                value.count { it == '\uFFFD' } * 1000 +
+                    value.count { it == '?' } * 10 -
+                    value.count { it in '\u0400'..'\u04FF' }
+            }?.second ?: bytes.toString(Charsets.UTF_8)
         } finally {
             connection.disconnect()
         }
@@ -56,9 +61,19 @@ object ScheduleRepository {
     }
 
     private fun itemText(item: JSONObject): String {
-        val values = mutableListOf<String>()
-        collectText(item, values)
-        return values.joinToString(" ")
+        val keys = listOf(
+            "name", "NAME", "title", "TITLE", "label", "LABEL", "text", "TEXT",
+            "fullname", "FULLNAME", "full_name", "NAME_FULL", "facult_name",
+            "FACULT_NAME", "nazv", "NAZV"
+        )
+        val values = keys.mapNotNull { key ->
+            item.opt(key)?.takeIf { it is String } as? String
+        }.filter { it.isNotBlank() }
+        if (values.isNotEmpty()) return values.joinToString(" ")
+        val fallback = mutableListOf<String>()
+        collectText(item, fallback)
+        return fallback.filterNot { it.contains("filial", true) || it.contains("mode", true) ||
+            it.contains("request", true) || it.contains("bot") }.joinToString(" ")
     }
 
     private fun normalized(value: String): String =
@@ -86,8 +101,20 @@ object ScheduleRepository {
         val values = JSONArray()
         val keys = obj.keys()
         while (keys.hasNext()) {
-            val value = obj.opt(keys.next())
-            if (value is JSONObject) values.put(value)
+            val key = keys.next()
+            val value = obj.opt(key)
+            when (value) {
+                is JSONObject -> {
+                    if (value.has("id") || value.has("ID")) values.put(value)
+                    else {
+                        val copy = JSONObject(value.toString())
+                        copy.put("id", key)
+                        values.put(copy)
+                    }
+                }
+                is String -> values.put(JSONObject().put("id", key).put("name", value))
+                is Number -> values.put(JSONObject().put("id", key).put("name", value.toString()))
+            }
         }
         if (values.length() > 0) return values
         throw IllegalStateException("Не удалось прочитать справочник ОГУ.")
