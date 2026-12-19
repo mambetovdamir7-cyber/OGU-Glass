@@ -248,6 +248,107 @@ class MainActivity : Activity() {
                 render()
             }.show()
     }
+
+    private fun selectedFacultyName() = prefs.getString("faculty_name", "Не выбран").orEmpty()
+    private fun selectedCourseName() = prefs.getString("course_name", "Не выбран").orEmpty()
+    private fun selectedGroupName() = prefs.getString("group_name", "Не выбрана").orEmpty()
+
+    private fun loadCatalogs() {
+        if (catalogLoading) return
+        catalogLoading = true
+        catalogExecutor.execute {
+            val result = runCatching {
+                val fs = ScheduleRepository.getFaculties()
+                val f = fs.firstOrNull { it.id == prefs.getString("faculty_id", "") } ?: fs.firstOrNull { it.name.contains("ИНоЗем", true) || it.name.contains("Институт наук о Земле", true) || it.name.contains("Институт наук о Земли", true) } ?: fs.firstOrNull() ?: error("Факультеты не найдены")
+                val cs = ScheduleRepository.getCourses(f.id)
+                val course = cs.firstOrNull { it.id == prefs.getString("course_id", "") } ?: cs.firstOrNull { it.name.contains("1 курс", true) || it.name.contains("1курс", true) } ?: cs.firstOrNull() ?: error("Курсы не найдены")
+                val gs = ScheduleRepository.getGroups(f.id, course.id)
+                val group = gs.firstOrNull { it.id == prefs.getString("group_id", "") } ?: gs.firstOrNull { it.name.contains("26Гео(б)ОМВТ", true) } ?: gs.firstOrNull() ?: error("Группы не найдены")
+                Triple(fs to f, cs to course, gs to group)
+            }
+            runOnUiThread {
+                catalogLoading = false
+                result.onSuccess { data ->
+                    faculties = data.first.first
+                    courses = data.second.first
+                    groups = data.third.first
+                    val f = data.first.second
+                    val course = data.second.second
+                    val group = data.third.second
+                    prefs.edit().putString("faculty_id", f.id).putString("faculty_name", f.name)
+                        .putString("course_id", course.id).putString("course_name", course.name)
+                        .putString("group_id", group.id).putString("group_name", group.name).apply()
+                }.onFailure { Toast.makeText(this, it.localizedMessage ?: "Не удалось загрузить списки", Toast.LENGTH_LONG).show() }
+                if (selectedTab == "Настройки") render()
+            }
+        }
+    }
+
+    private fun chooseFaculty() {
+        if (faculties.isEmpty()) { loadCatalogs(); return }
+        AlertDialog.Builder(this).setTitle("Выбери факультет / институт")
+            .setItems(faculties.map { it.name }.toTypedArray()) { _, which ->
+                val faculty = faculties[which]
+                prefs.edit().putString("faculty_id", faculty.id).putString("faculty_name", faculty.name)
+                    .remove("course_id").remove("course_name").remove("group_id").remove("group_name").apply()
+                catalogLoading = true
+                catalogExecutor.execute {
+                    val result = runCatching {
+                        val cs = ScheduleRepository.getCourses(faculty.id)
+                        val course = cs.firstOrNull() ?: error("Курсы не найдены")
+                        val gs = ScheduleRepository.getGroups(faculty.id, course.id)
+                        val group = gs.firstOrNull() ?: error("Группы не найдены")
+                        Triple(cs to course, gs to group, faculty)
+                    }
+                    runOnUiThread {
+                        catalogLoading = false
+                        result.onSuccess { data ->
+                            courses = data.first.first
+                            groups = data.second.first
+                            prefs.edit().putString("course_id", data.first.second.id).putString("course_name", data.first.second.name)
+                                .putString("group_id", data.second.second.id).putString("group_name", data.second.second.name).apply()
+                        }.onFailure { Toast.makeText(this, it.localizedMessage ?: "Ошибка загрузки", Toast.LENGTH_LONG).show() }
+                        render()
+                    }
+                }
+            }.show()
+    }
+
+    private fun chooseCourse() {
+        if (courses.isEmpty()) { loadCatalogs(); return }
+        AlertDialog.Builder(this).setTitle("Выбери курс")
+            .setItems(courses.map { it.name }.toTypedArray()) { _, which ->
+                val course = courses[which]
+                val facultyId = prefs.getString("faculty_id", "").orEmpty()
+                prefs.edit().putString("course_id", course.id).putString("course_name", course.name)
+                    .remove("group_id").remove("group_name").apply()
+                catalogLoading = true
+                catalogExecutor.execute {
+                    val result = runCatching { ScheduleRepository.getGroups(facultyId, course.id) }
+                    runOnUiThread {
+                        catalogLoading = false
+                        result.onSuccess { loaded ->
+                            groups = loaded
+                            loaded.firstOrNull()?.let { group ->
+                                prefs.edit().putString("group_id", group.id).putString("group_name", group.name).apply()
+                            }
+                        }.onFailure { Toast.makeText(this, it.localizedMessage ?: "Группы не найдены", Toast.LENGTH_LONG).show() }
+                        render()
+                    }
+                }
+            }.show()
+    }
+
+    private fun chooseGroup() {
+        if (groups.isEmpty()) { loadCatalogs(); return }
+        AlertDialog.Builder(this).setTitle("Выбери группу")
+            .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
+                val group = groups[which]
+                prefs.edit().putString("group_id", group.id).putString("group_name", group.name).apply()
+                render()
+            }.show()
+    }
+
     private fun saveAppearance(style: String, alpha: Int) {
         prefs.edit().putString("glass_style", style).putInt("glass_alpha", alpha).apply()
         updateWidgetsAppearance()
