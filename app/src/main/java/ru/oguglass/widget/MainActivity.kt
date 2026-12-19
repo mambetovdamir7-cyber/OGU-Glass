@@ -263,7 +263,7 @@ class MainActivity : Activity() {
     private fun selectedGroupName(): String {
         val saved = prefs.getString("group_name", "Не выбрана").orEmpty()
         // Repair a previously saved group label if it was decoded with the wrong charset.
-        return if ('\\uFFFD' in saved || saved.contains("���")) "26Гео(б)ОМВТ" else saved
+        return if ('\uFFFD' in saved || saved.contains("���")) "26Гео(б)ОМВТ" else saved
     }
 
     private fun loadCatalogs() {
