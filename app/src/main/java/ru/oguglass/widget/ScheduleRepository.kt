@@ -103,7 +103,7 @@ object ScheduleRepository {
         if (root is JSONArray) {
             return (0 until root.length()).mapNotNull { root.optJSONObject(it) }
         }
-        if (root is String) return records(parseRoot(root))
+        if (root is String) return records(root)
         if (root !is JSONObject) throw IllegalStateException("Сервис ОГУ вернул пустой или неизвестный ответ.")
         for (key in listOf("list", "data", "items", "result", "groups", "facult", "potok", "response")) {
             val value = root.opt(key)
