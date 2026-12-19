@@ -42,19 +42,31 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         private fun applyAppearance(context: Context, views: RemoteViews) {
             val prefs = context.getSharedPreferences("ogu_glass_settings", Context.MODE_PRIVATE)
             val style = prefs.getString("glass_style", "graphite")
+            val theme = prefs.getString("app_theme", "graphite")
             val alpha = prefs.getInt("glass_alpha", 210).coerceIn(80, 255)
-            val base = when (style) {
-                "black" -> android.graphics.Color.rgb(8, 9, 12)
-                "silver" -> android.graphics.Color.rgb(48, 52, 62)
-                else -> android.graphics.Color.rgb(25, 28, 37)
+            val base = when (theme) {
+                "black" -> android.graphics.Color.rgb(5, 6, 8)
+                "midnight" -> android.graphics.Color.rgb(10, 20, 36)
+                "light" -> android.graphics.Color.rgb(242, 244, 248)
+                else -> when (style) {
+                    "black" -> android.graphics.Color.rgb(8, 9, 12)
+                    "silver" -> android.graphics.Color.rgb(48, 52, 62)
+                    else -> android.graphics.Color.rgb(25, 28, 37)
+                }
             }
+            val accent = runCatching {
+                android.graphics.Color.parseColor(prefs.getString("accent_color", "#8B7CFF"))
+            }.getOrDefault(android.graphics.Color.rgb(139, 124, 255))
+            val textColor = if (theme == "light") android.graphics.Color.rgb(27, 31, 41)
+                else android.graphics.Color.rgb(224, 226, 235)
             views.setInt(
                 R.id.widget_root,
                 "setBackgroundColor",
                 android.graphics.Color.argb(alpha, android.graphics.Color.red(base),
                     android.graphics.Color.green(base), android.graphics.Color.blue(base))
             )
-            views.setTextColor(R.id.lesson_text, android.graphics.Color.rgb(224, 226, 235))
+            views.setTextColor(R.id.lesson_text, textColor)
+            views.setTextColor(R.id.group_name, accent)
             val groupName = prefs.getString("group_name", "26Гео(б)ОМВТ").orEmpty()
             views.setTextViewText(R.id.group_name, groupName)
         }
