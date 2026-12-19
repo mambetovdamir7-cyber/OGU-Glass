@@ -90,7 +90,7 @@ object ScheduleRepository {
             return parsed
         }
         val fixed = clean
-            .replace(Regex("([{,]\\s*)([A-Za-z0-9_-]+)\\s*:"), "$1\\"$2\\":")
+            .replace(Regex("([{,]\\s*)([A-Za-z0-9_-]+)\\s*:"), """$1"$2":""")
             .replace(Regex(",(\\s*[}\\]])"), "$1")
         return runCatching { JSONTokener(fixed).nextValue() }.getOrElse {
             val preview = clean.take(100).replace(Regex("\\s+"), " ")
@@ -104,7 +104,6 @@ object ScheduleRepository {
             return (0 until root.length()).mapNotNull { root.optJSONObject(it) }
         }
         if (root is String) return records(parseRoot(root))
-        if (root is JSONArray) return (0 until root.length()).mapNotNull { root.optJSONObject(it) }
         if (root !is JSONObject) throw IllegalStateException("Сервис ОГУ вернул пустой или неизвестный ответ.")
         for (key in listOf("list", "data", "items", "result", "groups", "facult", "potok", "response")) {
             val value = root.opt(key)
