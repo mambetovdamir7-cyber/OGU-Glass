@@ -55,6 +55,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     android.graphics.Color.green(base), android.graphics.Color.blue(base))
             )
             views.setTextColor(R.id.lesson_text, android.graphics.Color.rgb(224, 226, 235))
+            val groupName = prefs.getString("group_name", "26Гео(б)ОМВТ").orEmpty()
+            views.setTextViewText(R.id.group_name, groupName)
         }
 
         private fun updateAllWidgets(context: Context, schedule: String) {
@@ -71,7 +73,17 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         fun refresh(context: Context, onComplete: ((Result<String>) -> Unit)? = null) {
             val appContext = context.applicationContext
             executor.execute {
-                val result = runCatching { ScheduleRepository.loadForWidget() }
+                val settings = appContext.getSharedPreferences("ogu_glass_settings", Context.MODE_PRIVATE)
+                val facultyId = settings.getString("faculty_id", "").orEmpty()
+                val courseId = settings.getString("course_id", "").orEmpty()
+                val groupId = settings.getString("group_id", "").orEmpty()
+                val result = runCatching {
+                    if (facultyId.isNotBlank() && courseId.isNotBlank() && groupId.isNotBlank()) {
+                        ScheduleRepository.loadForWidget(facultyId, courseId, groupId)
+                    } else {
+                        ScheduleRepository.loadForWidget()
+                    }
+                }
                 val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 if (result.isSuccess) {
                     prefs.edit()
