@@ -219,10 +219,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateWidgetsAppearance() {
-        val manager = AppWidgetManager.getInstance(this)
-        val ids = manager.getAppWidgetIds(ComponentName(this, ScheduleWidgetProvider::class.java))
         ScheduleWidgetProvider.requestRefresh(this)
-        ids.forEach { manager.notifyAppWidgetViewDataChanged(it, R.id.lesson_text) }
     }
 
     private fun requestWidgetPin() {
