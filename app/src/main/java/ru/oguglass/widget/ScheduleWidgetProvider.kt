@@ -2,6 +2,7 @@ package ru.oguglass.widget
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import android.widget.RemoteViews
@@ -28,6 +29,26 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         private const val KEY_SCHEDULE = "schedule"
         private val executor = Executors.newSingleThreadExecutor()
 
+        fun saveImportedSchedule(context: Context, schedule: String) {
+            val app = context.applicationContext
+            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_SCHEDULE, schedule)
+                .putLong("updated_at", System.currentTimeMillis())
+                .putString("source", "import")
+                .apply()
+            updateAllWidgets(app, schedule)
+        }
+
+        private fun updateAllWidgets(context: Context, schedule: String) {
+            val manager = AppWidgetManager.getInstance(context)
+            val component = ComponentName(context, ScheduleWidgetProvider::class.java)
+            manager.getAppWidgetIds(component).forEach { id ->
+                val views = RemoteViews(context.packageName, R.layout.widget_schedule)
+                views.setTextViewText(R.id.lesson_text, fitToSize(manager.getAppWidgetOptions(id), schedule))
+                manager.updateAppWidget(id, views)
+            }
+        }
+
         fun refresh(context: Context, onComplete: ((Result<String>) -> Unit)? = null) {
             val appContext = context.applicationContext
             executor.execute {
@@ -37,30 +58,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     prefs.edit()
                         .putString(KEY_SCHEDULE, result.getOrThrow())
                         .putLong("updated_at", System.currentTimeMillis())
+                        .putString("source", "online")
                         .apply()
                 }
-
-                val manager = AppWidgetManager.getInstance(appContext)
-                val ids = manager.getAppWidgetIds(
-                    android.content.ComponentName(appContext, ScheduleWidgetProvider::class.java)
-                )
                 val cached = prefs.getString(KEY_SCHEDULE, "").orEmpty()
-                ids.forEach { id ->
-                    val views = RemoteViews(appContext.packageName, R.layout.widget_schedule)
-                    val display = if (result.isSuccess) {
-                        result.getOrThrow()
-                    } else if (cached.isNotBlank()) {
-                        "$cached\n\nНе удалось обновить расписание."
-                    } else {
-                        "Не удалось загрузить расписание.\n" +
-                            (result.exceptionOrNull()?.message ?: "Проверь подключение к интернету.")
-                    }
-                    views.setTextViewText(
-                        R.id.lesson_text,
-                        fitToSize(manager.getAppWidgetOptions(id), display)
-                    )
-                    manager.updateAppWidget(id, views)
-                }
+                updateAllWidgets(appContext, if (result.isSuccess) result.getOrThrow() else cached)
                 onComplete?.invoke(result)
             }
         }
@@ -75,11 +77,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
             views.setTextViewText(
                 R.id.lesson_text,
-                fitToSize(manager.getAppWidgetOptions(id), cached.ifBlank { "Загружаю расписание ОГУ…" })
+                fitToSize(manager.getAppWidgetOptions(id), cached.ifBlank { "Импортируй расписание из приложения ОГУ." })
             )
             manager.updateAppWidget(id, views)
         }
-        refresh(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -94,7 +95,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         val views = RemoteViews(context.packageName, R.layout.widget_schedule)
         views.setTextViewText(
             R.id.lesson_text,
-            fitToSize(newOptions, cached.ifBlank { "Открой приложение и обнови расписание." })
+            fitToSize(newOptions, cached.ifBlank { "Импортируй расписание из приложения ОГУ." })
         )
         manager.updateAppWidget(appWidgetId, views)
     }
