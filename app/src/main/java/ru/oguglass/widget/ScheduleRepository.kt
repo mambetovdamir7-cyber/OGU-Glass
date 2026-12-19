@@ -14,7 +14,7 @@ import java.util.Date
 import java.util.Locale
 
 object ScheduleRepository {
-    private const val BASE = "https://osu.ru/pages/schedule/"
+    private const val BASE = "https://www.osu.ru/pages/schedule/"
     private const val GROUP_NAME = "26Гео(б)ОМВТ"
 
     data class Option(val id: String, val name: String)
@@ -51,6 +51,9 @@ object ScheduleRepository {
             readTimeout = 20000
             setRequestProperty("User-Agent", "OGU-Glass-Android/0.3")
             setRequestProperty("Accept", "application/json, text/plain, */*")
+            setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.7")
+            setRequestProperty("Referer", BASE)
+            instanceFollowRedirects = true
         }
         return try {
             val status = connection.responseCode
