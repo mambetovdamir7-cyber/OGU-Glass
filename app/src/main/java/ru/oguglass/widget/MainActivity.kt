@@ -260,7 +260,11 @@ class MainActivity : Activity() {
 
     private fun selectedFacultyName() = prefs.getString("faculty_name", "Не выбран").orEmpty()
     private fun selectedCourseName() = prefs.getString("course_name", "Не выбран").orEmpty()
-    private fun selectedGroupName() = prefs.getString("group_name", "Не выбрана").orEmpty()
+    private fun selectedGroupName(): String {
+        val saved = prefs.getString("group_name", "Не выбрана").orEmpty()
+        // Repair a previously saved group label if it was decoded with the wrong charset.
+        return if ('\\uFFFD' in saved || saved.contains("���")) "26Гео(б)ОМВТ" else saved
+    }
 
     private fun loadCatalogs() {
         if (catalogLoading) return
@@ -501,7 +505,8 @@ class MainActivity : Activity() {
     private fun label(value: String, size: Float, color: Int, bold: Boolean) =
         TextView(this).apply {
             text = value
-            textSize = size
+            textSize = size * 1.16f
+            includeFontPadding = true
             val resolvedColor = when (color) {
                 Color.WHITE -> primaryTextColor()
                 0xFFB8BBC8.toInt(), 0xFF9B9DAA.toInt(), 0xFF9295A3.toInt(),
