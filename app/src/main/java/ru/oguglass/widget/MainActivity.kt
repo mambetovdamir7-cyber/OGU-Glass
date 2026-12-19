@@ -1,121 +1,314 @@
 package ru.oguglass.widget
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("ogu_glass_settings", MODE_PRIVATE) }
+    private lateinit var root: LinearLayout
+    private lateinit var content: LinearLayout
     private lateinit var status: TextView
-    private lateinit var preview: TextView
+    private var scheduleText: String = ""
+    private var selectedTab = "Главная"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildScreen()
-        showSavedSchedule()
+        scheduleText = getSharedPreferences("ogu_glass_schedule", MODE_PRIVATE)
+            .getString("schedule", "").orEmpty()
+        render()
         refreshSchedule()
     }
 
-    private fun buildScreen() {
+    private fun render() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(28), dp(22), dp(30))
-            setBackgroundColor(Color.rgb(10, 10, 13))
+            setPadding(dp(20), dp(28), dp(20), dp(12))
+            setBackgroundColor(Color.rgb(9, 10, 14))
         }
-        page.addView(label("OGU GLASS", 12f, 0xFFB8B8C2.toInt(), true))
-        page.addView(label("Твоё расписание", 29f, Color.WHITE, true).apply {
-            setPadding(0, dp(12), 0, dp(5))
-        })
-        page.addView(label("Оренбургский государственный университет", 14f, 0xFFB8B8C2.toInt(), false))
-
-        val groupCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = rounded(0xFF202027.toInt(), 24)
-        }
-        groupCard.addView(label("ВАША ГРУППА", 11f, 0xFFB8B8C2.toInt(), true))
-        groupCard.addView(label("26Гео(б)ОМВТ", 22f, Color.WHITE, true).apply {
+        root = page
+        page.addView(label("OGU GLASS", 12f, 0xFFB9BAC7.toInt(), true))
+        page.addView(label("Расписание ОГУ", 27f, Color.WHITE, true).apply {
             setPadding(0, dp(7), 0, dp(4))
         })
-        groupCard.addView(label("Институт наук о Земле · 1 курс", 13f, 0xFFD0D0D8.toInt(), false))
-        page.addView(groupCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(26) })
+        page.addView(label("Твоё расписание — всегда под рукой", 13f, 0xFF9B9DAA.toInt(), false))
 
-        page.addView(label("СИНХРОНИЗАЦИЯ", 11f, 0xFFB8B8C2.toInt(), true).apply {
-            setPadding(0, dp(24), 0, dp(8))
-        })
-        status = label("Подключение к расписанию ОГУ…", 14f, 0xFFE2E2E8.toInt(), false)
-        page.addView(status)
-
-        preview = label("Загружаем занятия из официального источника ОГУ.", 14f, 0xFFE2E2E8.toInt(), false).apply {
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = rounded(0xFF1B1B22.toInt(), 20)
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(18), 0, dp(18))
         }
-        page.addView(preview, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-
-        val refresh = Button(this).apply {
-            text = "Обновить расписание"
-            isAllCaps = false
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            background = rounded(0xFF34343D.toInt(), 18)
-            setPadding(dp(18), dp(12), dp(18), dp(12))
-            setOnClickListener { refreshSchedule() }
-        }
-        page.addView(refresh, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
-
-        page.addView(label(
-            "Расписание загружается напрямую с сервиса ОГУ. Виджеты используют сохранённые данные и обновляются автоматически.",
-            12f, 0xFF92929D.toInt(), false
-        ).apply { setPadding(2, dp(22), 2, 0) })
-
-        setContentView(ScrollView(this).apply {
-            isFillViewport = true
-            addView(page)
-            setBackgroundColor(Color.rgb(10, 10, 13))
-        })
+        scroll.addView(content)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        page.addView(bottomNavigation())
+        setContentView(page)
+        renderTab()
     }
 
-    private fun refreshSchedule() {
-        status.text = "Обновляем расписание с серверов ОГУ…"
-        ScheduleWidgetProvider.refresh(this) { result ->
-            runOnUiThread {
-                if (result.isSuccess) {
-                    status.text = "Расписание успешно обновлено."
-                    preview.text = result.getOrThrow()
-                } else {
-                    val error = result.exceptionOrNull()?.message ?: "Неизвестная ошибка"
-                    status.text = "Не удалось обновить расписание: $error"
-                    if (preview.text.isNullOrBlank()) {
-                        preview.text = "Проверь подключение к интернету и попробуй ещё раз."
-                    }
+    private fun bottomNavigation(): View {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(4))
+            background = rounded(0xFF171820.toInt(), 22)
+        }
+        listOf("Главная", "Расписание", "Виджеты", "Настройки").forEach { tab ->
+            val item = TextView(this).apply {
+                text = when (tab) {
+                    "Главная" -> "⌂\nГлавная"
+                    "Расписание" -> "▤\nРасписание"
+                    "Виджеты" -> "▦\nВиджеты"
+                    else -> "⚙\nНастройки"
                 }
+                gravity = Gravity.CENTER
+                textSize = 10f
+                setTextColor(if (selectedTab == tab) Color.WHITE else 0xFF9295A3.toInt())
+                setPadding(dp(3), dp(7), dp(3), dp(7))
+                setOnClickListener {
+                    selectedTab = tab
+                    render()
+                }
+            }
+            bar.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        return bar
+    }
+
+    private fun renderTab() {
+        content.removeAllViews()
+        when (selectedTab) {
+            "Главная" -> homeTab()
+            "Расписание" -> scheduleTab()
+            "Виджеты" -> widgetsTab()
+            "Настройки" -> settingsTab()
+        }
+    }
+
+    private fun homeTab() {
+        content.addView(sectionTitle("Моя группа"))
+        content.addView(card {
+            addView(label("26Гео(б)ОМВТ", 22f, Color.WHITE, true))
+            addView(label("Институт наук о Земле · 1 курс", 13f, 0xFFB8BBC8.toInt(), false))
+        })
+        content.addView(sectionTitle("Ближайшее занятие"))
+        val entries = scheduleEntries()
+        content.addView(card {
+            if (entries.isEmpty()) {
+                addView(label("Расписание загружается…", 15f, Color.WHITE, true))
+                addView(label("Данные будут получены с официального сайта ОГУ.", 12f, 0xFFB8BBC8.toInt(), false))
+            } else {
+                val first = entries.first().lines()
+                addView(label(first.firstOrNull().orEmpty(), 12f, 0xFFB8BBC8.toInt(), true))
+                addView(label(first.getOrNull(1).orEmpty(), 18f, Color.WHITE, true).apply {
+                    setPadding(0, dp(7), 0, dp(5))
+                })
+                first.drop(2).filter { it.isNotBlank() }.forEach {
+                    addView(label(it, 13f, 0xFFD0D1D9.toInt(), false))
+                }
+            }
+        })
+        status = label("Источник: официальный сайт ОГУ", 12f, 0xFF9B9DAA.toInt(), false)
+        content.addView(status.apply { setPadding(dp(2), dp(14), 0, 0) })
+        actionButton("Обновить расписание") { refreshSchedule() }
+        actionButton("Открыть всё расписание") {
+            selectedTab = "Расписание"
+            render()
+        }
+    }
+
+    private fun scheduleTab() {
+        content.addView(sectionTitle("Расписание группы"))
+        content.addView(label("26Гео(б)ОМВТ · 1 курс · ИНоЗем", 13f, 0xFFB8BBC8.toInt(), false))
+        actionButton("Обновить с сайта ОГУ") { refreshSchedule() }
+        val entries = scheduleEntries()
+        if (entries.isEmpty()) {
+            content.addView(card {
+                addView(label("Пока нет загруженных занятий", 15f, Color.WHITE, true))
+                addView(label("Нажми «Обновить с сайта ОГУ».", 13f, 0xFFB8BBC8.toInt(), false))
+            })
+        } else {
+            entries.forEachIndexed { index, entry ->
+                content.addView(card {
+                    addView(label("ЗАНЯТИЕ ${index + 1}", 10f, 0xFF9FA4B5.toInt(), true))
+                    entry.lines().forEachIndexed { line, value ->
+                        addView(label(value, if (line == 1) 16f else 13f,
+                            if (line == 1) Color.WHITE else 0xFFD0D1D9.toInt(), line == 1)
+                            .apply { if (line == 1) setPadding(0, dp(5), 0, dp(4)) })
+                    }
+                })
             }
         }
     }
 
-    private fun showSavedSchedule() {
-        val saved = getSharedPreferences("ogu_glass_schedule", MODE_PRIVATE)
-            .getString("schedule", null)
-        if (!saved.isNullOrBlank()) preview.text = saved
+    private fun widgetsTab() {
+        content.addView(sectionTitle("Виджеты на главный экран"))
+        content.addView(label("Выбери размер виджета и добавь его на экран телефона. После добавления его можно растянуть.", 13f, 0xFFB8BBC8.toInt(), false))
+        listOf(
+            Triple("Компактный", "Следующее занятие", "small"),
+            Triple("Средний", "Расписание на день", "medium"),
+            Triple("Большой", "Занятия, аудитории и преподаватели", "large")
+        ).forEach { (name, description, _) ->
+            content.addView(card {
+                addView(label(name, 17f, Color.WHITE, true))
+                addView(label(description, 12f, 0xFFB8BBC8.toInt(), false))
+            })
+        }
+        actionButton("Добавить виджет на экран") { requestWidgetPin() }
+        content.addView(label("Если система не покажет окно добавления, зажми пустое место на главном экране телефона и открой раздел «Виджеты» → OGU Glass.", 12f, 0xFF9295A3.toInt(), false).apply {
+            setPadding(dp(2), dp(12), dp(2), 0)
+        })
     }
 
-    private fun label(text: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
-        this.text = text
-        textSize = size
-        setTextColor(color)
-        if (bold) setTypeface(typeface, Typeface.BOLD)
-        gravity = Gravity.START
+    private fun settingsTab() {
+        content.addView(sectionTitle("Настройки внешнего вида"))
+        content.addView(card {
+            addView(label("Стиль оформления", 16f, Color.WHITE, true))
+            addView(label("Тёмное стекло", 13f, 0xFFB8BBC8.toInt(), false).apply {
+                setPadding(0, dp(10), 0, dp(4))
+            })
+            actionButton("Графитовый") { saveAppearance("graphite", prefs.getInt("glass_alpha", 210)) }
+            actionButton("Чёрное стекло") { saveAppearance("black", prefs.getInt("glass_alpha", 210)) }
+            actionButton("Серебристое стекло") { saveAppearance("silver", prefs.getInt("glass_alpha", 210)) }
+        })
+        content.addView(card {
+            addView(label("Прозрачность виджетов", 16f, Color.WHITE, true))
+            val current = prefs.getInt("glass_alpha", 210)
+            addView(label("$current / 255", 12f, 0xFFB8BBC8.toInt(), false))
+            val seek = SeekBar(this@MainActivity).apply {
+                max = 255
+                progress = current
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                        if (fromUser) prefs.edit().putInt("glass_alpha", value).apply()
+                    }
+                    override fun onStartTrackingTouch(bar: SeekBar?) {}
+                    override fun onStopTrackingTouch(bar: SeekBar?) { updateWidgetsAppearance() }
+                })
+            }
+            addView(seek)
+        })
+        content.addView(card {
+            addView(label("Данные расписания", 16f, Color.WHITE, true))
+            addView(label("Институт наук о Земле · 1 курс · 26Гео(б)ОМВТ", 13f, 0xFFB8BBC8.toInt(), false))
+            actionButton("Обновить расписание") { refreshSchedule() }
+        })
+        content.addView(label("Автообновление виджетов — примерно раз в 30 минут и при открытии приложения.", 12f, 0xFF9295A3.toInt(), false).apply {
+            setPadding(dp(2), dp(12), 0, 0)
+        })
     }
+
+    private fun saveAppearance(style: String, alpha: Int) {
+        prefs.edit().putString("glass_style", style).putInt("glass_alpha", alpha).apply()
+        updateWidgetsAppearance()
+        Toast.makeText(this, "Оформление сохранено", Toast.LENGTH_SHORT).show()
+        render()
+    }
+
+    private fun updateWidgetsAppearance() {
+        val manager = AppWidgetManager.getInstance(this)
+        val ids = manager.getAppWidgetIds(ComponentName(this, ScheduleWidgetProvider::class.java))
+        ScheduleWidgetProvider.requestRefresh(this)
+        ids.forEach { manager.notifyAppWidgetViewDataChanged(it, R.id.lesson_text) }
+    }
+
+    private fun requestWidgetPin() {
+        val manager = AppWidgetManager.getInstance(this)
+        val provider = ComponentName(this, ScheduleWidgetProvider::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 26 && manager.isRequestPinAppWidgetSupported) {
+            val ok = manager.requestPinAppWidget(provider, null, null)
+            Toast.makeText(this, if (ok) "Подтверди добавление на главный экран" else "Не удалось открыть добавление виджета", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(this, "Добавь OGU Glass через раздел «Виджеты» на главном экране.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun refreshSchedule() {
+        statusOrCreate("Загружаем расписание с сайта ОГУ…")
+        ScheduleWidgetProvider.refresh(this) { result ->
+            runOnUiThread {
+                if (result.isSuccess) {
+                    scheduleText = result.getOrThrow()
+                    Toast.makeText(this, "Расписание обновлено", Toast.LENGTH_SHORT).show()
+                } else {
+                    val error = result.exceptionOrNull()?.message ?: "Неизвестная ошибка"
+                    Toast.makeText(this, "Не удалось обновить: $error", Toast.LENGTH_LONG).show()
+                }
+                render()
+            }
+        }
+    }
+
+    private fun statusOrCreate(value: String) {
+        if (::status.isInitialized) status.text = value
+        else Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun scheduleEntries(): List<String> =
+        scheduleText.split("\n\n").filter { it.isNotBlank() }
+
+    private fun sectionTitle(value: String) = label(value, 19f, Color.WHITE, true).apply {
+        setPadding(dp(1), dp(10), 0, dp(12))
+    }
+
+    private fun card(build: LinearLayout.() -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(16), dp(17), dp(16))
+            background = rounded(cardColor(), 22)
+            build()
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.bottomMargin = dp(12)
+            content.addView(this, lp)
+        }
+
+    private fun actionButton(title: String, action: () -> Unit) {
+        val button = Button(this).apply {
+            text = title
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            background = rounded(0xFF343744.toInt(), 16)
+            setOnClickListener { action() }
+        }
+        content.addView(button, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(7)
+            bottomMargin = dp(7)
+        })
+    }
+
+    private fun cardColor(): Int = when (prefs.getString("glass_style", "graphite")) {
+        "black" -> 0xFF111217.toInt()
+        "silver" -> 0xFF292D36.toInt()
+        else -> 0xFF1D2029.toInt()
+    }
+
+    private fun label(value: String, size: Float, color: Int, bold: Boolean) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.START
+        }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), 0x22FFFFFF)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
