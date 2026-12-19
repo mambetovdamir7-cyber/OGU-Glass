@@ -134,8 +134,8 @@ object ScheduleRepository {
         val faculties = records(api("who" to "1", "request" to "facult"))
         val faculty = faculties.firstOrNull { item ->
             val label = normalize(text(item, "title", "name", "full_name"))
-            label.contains("земл") && label.contains("наук")
-        } ?: throw IllegalStateException("Институт наук о Земле не найден в справочнике ОГУ.")
+            label.contains(normalize("ИНоЗем"))
+        } ?: throw IllegalStateException("ИНоЗем не найден в справочнике ОГУ.")
         val facultyId = id(faculty).ifBlank {
             throw IllegalStateException("Сервис ОГУ не вернул код института.")
         }
