@@ -77,10 +77,11 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
             views.setTextViewText(
                 R.id.lesson_text,
-                fitToSize(manager.getAppWidgetOptions(id), cached.ifBlank { "Импортируй расписание из приложения ОГУ." })
+                fitToSize(manager.getAppWidgetOptions(id), cached.ifBlank { "Загружаем расписание ОГУ…" })
             )
             manager.updateAppWidget(id, views)
         }
+        requestRefresh(context)
     }
 
     override fun onAppWidgetOptionsChanged(
