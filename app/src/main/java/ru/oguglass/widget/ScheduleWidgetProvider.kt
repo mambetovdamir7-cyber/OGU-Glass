@@ -8,20 +8,19 @@ import android.widget.RemoteViews
 import java.util.concurrent.Executors
 
 private fun fitToSize(options: Bundle, schedule: String): String {
-        if (schedule.isBlank()) return schedule
-        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
-        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-        val entries = schedule.split("\n\n").filter { it.isNotBlank() }
-        if (entries.isEmpty()) return schedule
-        if (width in 1..229 || height in 1..119) return entries.first()
-        if (width in 1..319 || height in 1..199) {
-            val firstDay = entries.first().substringBefore(" · ")
-            return entries.takeWhile { it.substringBefore(" · ") == firstDay }
-                .joinToString("\n\n").ifBlank { entries.first() }
-        }
-        return entries.take(6).joinToString("\n\n")
+    if (schedule.isBlank()) return schedule
+    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+    val entries = schedule.split("\n\n").filter { it.isNotBlank() }
+    if (entries.isEmpty()) return schedule
+    if (width in 1..229 || height in 1..119) return entries.first()
+    if (width in 1..319 || height in 1..199) {
+        val firstDay = entries.first().substringBefore(" · ")
+        return entries.takeWhile { it.substringBefore(" · ") == firstDay }
+            .joinToString("\n\n").ifBlank { entries.first() }
     }
-    }
+    return entries.take(6).joinToString("\n\n")
+}
 
 class ScheduleWidgetProvider : AppWidgetProvider() {
     companion object {
@@ -56,7 +55,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         "Не удалось загрузить расписание.\n" +
                             (result.exceptionOrNull()?.message ?: "Проверь подключение к интернету.")
                     }
-                    views.setTextViewText(R.id.lesson_text, fitToSize(manager.getAppWidgetOptions(id), display))
+                    views.setTextViewText(
+                        R.id.lesson_text,
+                        fitToSize(manager.getAppWidgetOptions(id), display)
+                    )
                     manager.updateAppWidget(id, views)
                 }
                 onComplete?.invoke(result)
@@ -64,8 +66,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         }
 
         fun requestRefresh(context: Context) = refresh(context)
-
-
+    }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val cached = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -97,5 +98,4 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         )
         manager.updateAppWidget(appWidgetId, views)
     }
-
 }
