@@ -39,11 +39,30 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             updateAllWidgets(app, schedule)
         }
 
+        private fun applyAppearance(context: Context, views: RemoteViews) {
+            val prefs = context.getSharedPreferences("ogu_glass_settings", Context.MODE_PRIVATE)
+            val style = prefs.getString("glass_style", "graphite")
+            val alpha = prefs.getInt("glass_alpha", 210).coerceIn(80, 255)
+            val base = when (style) {
+                "black" -> android.graphics.Color.rgb(8, 9, 12)
+                "silver" -> android.graphics.Color.rgb(48, 52, 62)
+                else -> android.graphics.Color.rgb(25, 28, 37)
+            }
+            views.setInt(
+                R.id.widget_root,
+                "setBackgroundColor",
+                android.graphics.Color.argb(alpha, android.graphics.Color.red(base),
+                    android.graphics.Color.green(base), android.graphics.Color.blue(base))
+            )
+            views.setTextColor(R.id.lesson_text, android.graphics.Color.rgb(224, 226, 235))
+        }
+
         private fun updateAllWidgets(context: Context, schedule: String) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, ScheduleWidgetProvider::class.java)
             manager.getAppWidgetIds(component).forEach { id ->
                 val views = RemoteViews(context.packageName, R.layout.widget_schedule)
+                applyAppearance(context, views)
                 views.setTextViewText(R.id.lesson_text, fitToSize(manager.getAppWidgetOptions(id), schedule))
                 manager.updateAppWidget(id, views)
             }
@@ -75,6 +94,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             .getString(KEY_SCHEDULE, "").orEmpty()
         ids.forEach { id ->
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
+            applyAppearance(context, views)
             views.setTextViewText(
                 R.id.lesson_text,
                 fitToSize(manager.getAppWidgetOptions(id), cached.ifBlank { "Загружаем расписание ОГУ…" })
@@ -94,6 +114,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         val cached = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_SCHEDULE, "").orEmpty()
         val views = RemoteViews(context.packageName, R.layout.widget_schedule)
+        applyAppearance(context, views)
         views.setTextViewText(
             R.id.lesson_text,
             fitToSize(newOptions, cached.ifBlank { "Импортируй расписание из приложения ОГУ." })
