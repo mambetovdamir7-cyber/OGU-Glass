@@ -1,6 +1,7 @@
 package ru.oguglass.widget
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -234,6 +235,19 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun selectedFacultyName() = prefs.getString("faculty_name", "Не выбран").orEmpty()
+    private fun selectedCourseName() = prefs.getString("course_name", "Не выбран").orEmpty()
+    private fun selectedGroupName() = prefs.getString("group_name", "Не выбрана").orEmpty()
+
+    private fun chooseGroup() {
+        if (groups.isEmpty()) { loadCatalogs(); return }
+        AlertDialog.Builder(this).setTitle("Выбери группу")
+            .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
+                val group = groups[which]
+                prefs.edit().putString("group_id", group.id).putString("group_name", group.name).apply()
+                render()
+            }.show()
+    }
     private fun saveAppearance(style: String, alpha: Int) {
         prefs.edit().putString("glass_style", style).putInt("glass_alpha", alpha).apply()
         updateWidgetsAppearance()
