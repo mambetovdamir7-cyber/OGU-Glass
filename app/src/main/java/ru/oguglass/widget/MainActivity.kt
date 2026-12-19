@@ -404,7 +404,7 @@ class MainActivity : Activity() {
     private fun scheduleEntries(): List<String> =
         scheduleText.split("\n\n").filter { it.isNotBlank() }
 
-    private fun sectionTitle(value: String) = label(value, 19f, Color.WHITE, true).apply {
+    private fun sectionTitle(value: String) = label(value, 19f, accentColor(), true).apply {
         setPadding(dp(1), dp(10), 0, dp(12))
     }
 
@@ -517,7 +517,7 @@ class MainActivity : Activity() {
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
-        setStroke(dp(1), 0x22FFFFFF)
+        setStroke(dp(1), if (themeKey() == "light") 0x22000000 else 0x22FFFFFF)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
