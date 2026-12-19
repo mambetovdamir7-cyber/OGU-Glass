@@ -1,22 +1,21 @@
 package ru.oguglass.widget
 
 import android.app.Activity
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var preview: TextView
     private lateinit var refresh: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,7 +23,7 @@ class MainActivity : Activity() {
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(28), dp(22), dp(24))
+            setPadding(dp(22), dp(28), dp(22), dp(30))
             setBackgroundColor(Color.rgb(10, 10, 13))
         }
 
@@ -44,17 +43,19 @@ class MainActivity : Activity() {
             setPadding(0, dp(7), 0, dp(4))
         })
         groupCard.addView(label("Институт наук о Земле · 1 курс", 13f, 0xFFD0D0D8.toInt(), false))
-        val cardParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(26) }
-        page.addView(groupCard, cardParams)
+        page.addView(groupCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(26) })
 
         page.addView(label("СИНХРОНИЗАЦИЯ", 11f, 0xFFB8B8C2.toInt(), true).apply {
-            setPadding(0, dp(26), 0, dp(8))
+            setPadding(0, dp(24), 0, dp(8))
         })
-        status = label(
-            "Источник: официальный сервис расписания ОГУ. Нажми «Обновить», чтобы загрузить актуальные данные.",
-            14f, 0xFFE2E2E8.toInt(), false
-        )
+        status = label("Подключаюсь к официальному расписанию ОГУ…", 14f, 0xFFE2E2E8.toInt(), false)
         page.addView(status)
+
+        preview = label("Здесь появятся ближайшие занятия, аудитории и преподаватели.", 14f, 0xFFE2E2E8.toInt(), false).apply {
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(0xFF1B1B22.toInt(), 20)
+        }
+        page.addView(preview, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
         refresh = Button(this).apply {
             text = "Обновить расписание"
@@ -63,9 +64,9 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             background = rounded(0xFF34343D.toInt(), 18)
             setPadding(dp(18), dp(12), dp(18), dp(12))
-            setOnClickListener { refreshWidgets() }
+            setOnClickListener { refreshSchedule() }
         }
-        page.addView(refresh, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
+        page.addView(refresh, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
 
         val source = Button(this).apply {
             text = "Открыть расписание ОГУ"
@@ -80,30 +81,43 @@ class MainActivity : Activity() {
         page.addView(source, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
         page.addView(label(
-            "Добавь виджет OGU Glass на главный экран и выбери удобный размер. Обновление зависит от доступности официального источника ОГУ.",
+            "Добавь виджет OGU Glass на главный экран. Маленький размер показывает ближайшую пару, средний — расписание на день, большой — следующие занятия.",
             12f, 0xFF92929D.toInt(), false
-        ).apply { setPadding(2, dp(24), 2, 0) })
+        ).apply { setPadding(2, dp(22), 2, 0) })
 
-        setContentView(page)
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(page)
+            setBackgroundColor(Color.rgb(10, 10, 13))
+        })
+
+        window.decorView.post { refreshSchedule(showLoading = false) }
     }
 
-    private fun refreshWidgets() {
+    private fun refreshSchedule(showLoading: Boolean = true) {
+        if (showLoading) status.text = "Запрашиваю актуальное расписание ОГУ…"
         refresh.isEnabled = false
         refresh.text = "Обновляю…"
-        status.text = "Запрашиваю актуальное расписание у официального сервиса ОГУ…"
-        val ids = AppWidgetManager.getInstance(this)
-            .getAppWidgetIds(ComponentName(this, ScheduleWidgetProvider::class.java))
-        sendBroadcast(Intent(this, ScheduleWidgetProvider::class.java).apply {
-            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-        })
-        window.decorView.postDelayed({
-            if (!isFinishing) {
-                status.text = "Запрос отправлен. Проверь виджет на главном экране: он покажет расписание или сообщение об ошибке источника."
+        ScheduleWidgetProvider.refresh(this) { result ->
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                result.fold(
+                    onSuccess = { schedule ->
+                        status.text = "Расписание успешно обновлено из официального сервиса ОГУ."
+                        preview.text = schedule
+                    },
+                    onFailure = { error ->
+                        status.text = "Не удалось получить новое расписание: " +
+                            (error.message ?: "проверь подключение к интернету")
+                        val cached = getSharedPreferences("ogu_glass_schedule", MODE_PRIVATE)
+                            .getString("schedule", null)
+                        if (!cached.isNullOrBlank()) preview.text = cached
+                    }
+                )
                 refresh.isEnabled = true
                 refresh.text = "Обновить расписание"
             }
-        }, 1200)
+        }
     }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
