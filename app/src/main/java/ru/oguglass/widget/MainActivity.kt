@@ -13,9 +13,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
-import android.widget.ArrayAdapter
-import android.widget.AdapterView
-import android.widget.Spinner
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -233,20 +230,6 @@ class MainActivity : Activity() {
         content.addView(label("Автообновление виджетов — примерно раз в 30 минут и при открытии приложения.", 12f, 0xFF9295A3.toInt(), false).apply {
             setPadding(dp(2), dp(12), 0, 0)
         })
-    }
-
-    private fun selectedFacultyName() = prefs.getString("faculty_name", "Не выбран").orEmpty()
-    private fun selectedCourseName() = prefs.getString("course_name", "Не выбран").orEmpty()
-    private fun selectedGroupName() = prefs.getString("group_name", "Не выбрана").orEmpty()
-
-    private fun chooseGroup() {
-        if (groups.isEmpty()) { loadCatalogs(); return }
-        AlertDialog.Builder(this).setTitle("Выбери группу")
-            .setItems(groups.map { it.name }.toTypedArray()) { _, which ->
-                val group = groups[which]
-                prefs.edit().putString("group_id", group.id).putString("group_name", group.name).apply()
-                render()
-            }.show()
     }
 
     private fun selectedFacultyName() = prefs.getString("faculty_name", "Не выбран").orEmpty()
