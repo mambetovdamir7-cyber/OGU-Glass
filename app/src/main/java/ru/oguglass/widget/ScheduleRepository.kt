@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.Charset
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -27,7 +28,7 @@ object ScheduleRepository {
             val bytes = connection.inputStream.use { it.readBytes() }
             val candidates = listOf("UTF-8", "windows-1251", "KOI8-R")
             candidates.firstNotNullOfOrNull { charset ->
-                try { bytes.toString(Charsets.name(charset)) } catch (_: Exception) { null }
+                try { String(bytes, Charset.forName(charset)) } catch (_: Exception) { null }
             } ?: bytes.toString(Charsets.UTF_8)
         } finally { connection.disconnect() }
     }
