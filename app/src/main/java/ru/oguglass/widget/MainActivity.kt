@@ -7,6 +7,9 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -74,17 +77,18 @@ class MainActivity : Activity() {
             background = rounded(cardColor(), 22)
         }
         listOf("Главная", "Расписание", "Виджеты", "Настройки").forEach { tab ->
-            val item = TextView(this).apply {
-                text = when (tab) {
-                    "Главная" -> "⌂\nГлавная"
-                    "Расписание" -> "▤\nРасписание"
-                    "Виджеты" -> "▦\nВиджеты"
-                    else -> "⚙\nНастройки"
-                }
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                textSize = 10f
-                setTextColor(if (selectedTab == tab) accentColor() else secondaryTextColor())
                 setPadding(dp(3), dp(7), dp(3), dp(7))
+                val tint = if (selectedTab == tab) accentColor() else secondaryTextColor()
+                addView(NavIconView(tab, tint), LinearLayout.LayoutParams(dp(24), dp(24)))
+                addView(TextView(this@MainActivity).apply {
+                    text = tab
+                    gravity = Gravity.CENTER
+                    textSize = 10f
+                    setTextColor(tint)
+                })
                 setOnClickListener {
                     selectedTab = tab
                     render()
@@ -93,6 +97,58 @@ class MainActivity : Activity() {
             bar.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
         }
         return bar
+    }
+
+    private inner class NavIconView(private val tab: String, tint: Int) : View(this@MainActivity) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = tint
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1.8).toFloat()
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val p = Path()
+            when (tab) {
+                "Главная" -> {
+                    p.moveTo(w*.15f,h*.48f); p.lineTo(w*.5f,h*.16f); p.lineTo(w*.85f,h*.48f)
+                    p.moveTo(w*.25f,h*.43f); p.lineTo(w*.25f,h*.86f); p.lineTo(w*.75f,h*.86f); p.lineTo(w*.75f,h*.43f)
+                    canvas.drawPath(p,paint)
+                    canvas.drawLine(w*.44f,h*.86f,w*.44f,h*.62f,paint)
+                    canvas.drawLine(w*.56f,h*.86f,w*.56f,h*.62f,paint)
+                }
+                "Расписание" -> {
+                    canvas.drawRoundRect(w*.18f,h*.12f,w*.82f,h*.88f,dp(3).toFloat(),dp(3).toFloat(),paint)
+                    canvas.drawLine(w*.18f,h*.34f,w*.82f,h*.34f,paint)
+                    canvas.drawLine(w*.36f,h*.08f,w*.36f,h*.25f,paint)
+                    canvas.drawLine(w*.64f,h*.08f,w*.64f,h*.25f,paint)
+                    canvas.drawLine(w*.32f,h*.49f,w*.68f,h*.49f,paint)
+                    canvas.drawLine(w*.32f,h*.65f,w*.68f,h*.65f,paint)
+                }
+                "Виджеты" -> {
+                    canvas.drawRoundRect(w*.12f,h*.12f,w*.43f,h*.43f,dp(2).toFloat(),dp(2).toFloat(),paint)
+                    canvas.drawRoundRect(w*.57f,h*.12f,w*.88f,h*.43f,dp(2).toFloat(),dp(2).toFloat(),paint)
+                    canvas.drawRoundRect(w*.12f,h*.57f,w*.43f,h*.88f,dp(2).toFloat(),dp(2).toFloat(),paint)
+                    canvas.drawRoundRect(w*.57f,h*.57f,w*.88f,h*.88f,dp(2).toFloat(),dp(2).toFloat(),paint)
+                }
+                else -> {
+                    canvas.drawCircle(w*.5f,h*.5f,w*.19f,paint)
+                    for (i in 0..7) {
+                        val a = Math.PI*i/4.0
+                        val x1 = w*.5f + (kotlin.math.cos(a)*w*.25f).toFloat()
+                        val y1 = h*.5f + (kotlin.math.sin(a)*h*.25f).toFloat()
+                        val x2 = w*.5f + (kotlin.math.cos(a)*w*.36f).toFloat()
+                        val y2 = h*.5f + (kotlin.math.sin(a)*h*.36f).toFloat()
+                        canvas.drawLine(x1,y1,x2,y2,paint)
+                    }
+                    canvas.drawCircle(w*.5f,h*.5f,w*.07f,paint)
+                }
+            }
+        }
     }
 
     private fun renderTab() {
