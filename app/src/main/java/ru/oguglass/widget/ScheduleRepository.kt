@@ -59,35 +59,43 @@ object ScheduleRepository {
             if (status !in 200..299) {
                 throw IllegalStateException("Сервис ОГУ ответил кодом $status")
             }
-            val utf8 = try {
-                Charsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes)).toString()
-            } catch (_: Exception) { null }
-            if (utf8 != null) return utf8
             val declared = connection.contentType
                 ?.substringAfter("charset=", "")
                 ?.substringBefore(";")
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
-            val encodings = listOfNotNull(declared, "windows-1251", "KOI8-R").distinct()
-            encodings.firstNotNullOfOrNull { name ->
-                try { String(bytes, Charset.forName(name)) } catch (_: Exception) { null }
-            } ?: bytes.toString(Charsets.UTF_8)
+            val candidates = (listOf("UTF-8") + listOfNotNull(declared) +
+                listOf("windows-1251", "KOI8-R")).distinct().mapNotNull { name ->
+                runCatching { name to String(bytes, Charset.forName(name)) }.getOrNull()
+            }
+            candidates.maxByOrNull { (_, value) ->
+                val cyrillic = value.count { it in '\u0400'..'\u04FF' }
+                val replacementCount = value.count { it == '\uFFFD' }
+                cyrillic * 3 - replacementCount * 20
+            }?.second ?: bytes.toString(Charsets.UTF_8)
         } finally {
             connection.disconnect()
         }
     }
 
     private fun parseRoot(raw: String): Any {
-        val clean = raw.trim().removePrefix("\uFEFF")
-        try { return JSONTokener(clean).nextValue() } catch (_: Exception) { }
-        // The legacy service occasionally emits object keys without quotes.
+        var clean = raw.trim().removePrefix("\uFEFF")
+        clean = clean.replace(Regex("^\\s*[A-Za-z_$][A-Za-z0-9_$]*\\s*\\("), "")
+            .removeSuffix(");").trim()
+        val parsed = runCatching { JSONTokener(clean).nextValue() }.getOrNull()
+        if (parsed != null) {
+            if (parsed is String && parsed.trim().let { it.startsWith("{") || it.startsWith("[") }) {
+                return parseRoot(parsed)
+            }
+            return parsed
+        }
         val fixed = clean
-            .replace(Regex("([{,]\\s*)([A-Za-z0-9_-]+)\\s*:"), "$1\"$2\":")
+            .replace(Regex("([{,]\\s*)([A-Za-z0-9_-]+)\\s*:"), "$1\\"$2\\":")
             .replace(Regex(",(\\s*[}\\]])"), "$1")
-        return JSONTokener(fixed).nextValue()
+        return runCatching { JSONTokener(fixed).nextValue() }.getOrElse {
+            val preview = clean.take(100).replace(Regex("\\s+"), " ")
+            throw IllegalStateException("Сайт ОГУ вернул неожиданный ответ: $preview")
+        }
     }
 
     private fun records(raw: String): List<JSONObject> {
@@ -95,12 +103,19 @@ object ScheduleRepository {
         if (root is JSONArray) {
             return (0 until root.length()).mapNotNull { root.optJSONObject(it) }
         }
-        if (root !is JSONObject) throw IllegalStateException("Сервис ОГУ вернул неподдерживаемый формат.")
-        for (key in listOf("list", "data", "items", "result", "groups", "facult", "potok")) {
+        if (root is String) return records(parseRoot(root))
+        if (root is JSONArray) return (0 until root.length()).mapNotNull { root.optJSONObject(it) }
+        if (root !is JSONObject) throw IllegalStateException("Сервис ОГУ вернул пустой или неизвестный ответ.")
+        for (key in listOf("list", "data", "items", "result", "groups", "facult", "potok", "response")) {
             val value = root.opt(key)
             val array = when (value) {
                 is JSONArray -> value
-                is String -> try { parseRoot(value) as? JSONArray } catch (_: Exception) { null }
+                is String -> runCatching { parseRoot(value) as? JSONArray }.getOrNull()
+                is JSONObject -> {
+                    val nested = runCatching { records(value.toString()) }.getOrNull()
+                    if (!nested.isNullOrEmpty()) return nested
+                    null
+                }
                 else -> null
             }
             if (array != null) return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
