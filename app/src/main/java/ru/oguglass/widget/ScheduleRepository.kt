@@ -22,48 +22,132 @@ object ScheduleRepository {
             requestMethod = "GET"
             connectTimeout = 15000
             readTimeout = 20000
-            setRequestProperty("User-Agent", "OGU-Glass-Android/0.1")
+            setRequestProperty("User-Agent", "OGU-Glass-Android/0.2")
+            setRequestProperty("Accept", "application/json, text/plain, */*")
         }
         return try {
             val bytes = connection.inputStream.use { it.readBytes() }
-            val candidates = listOf("UTF-8", "windows-1251", "KOI8-R")
-            candidates.firstNotNullOfOrNull { charset ->
-                try { String(bytes, Charset.forName(charset)) } catch (_: Exception) { null }
+            val charset = connection.contentType
+                ?.substringAfter("charset=", "")
+                ?.substringBefore(";")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+            val choices = listOfNotNull(charset, "UTF-8", "windows-1251", "KOI8-R").distinct()
+            choices.firstNotNullOfOrNull { name ->
+                try { String(bytes, Charset.forName(name)) } catch (_: Exception) { null }
             } ?: bytes.toString(Charsets.UTF_8)
-        } finally { connection.disconnect() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    // The OGU directory has used different field names in different responses.
+    // Read all textual fields instead of assuming only "title" and "name".
+    private fun collectText(value: Any?, out: MutableList<String>) {
+        when (value) {
+            is JSONObject -> {
+                val keys = value.keys()
+                while (keys.hasNext()) collectText(value.opt(keys.next()), out)
+            }
+            is JSONArray -> for (i in 0 until value.length()) collectText(value.opt(i), out)
+            is String -> if (value.isNotBlank()) out.add(value)
+            is Number, is Boolean -> out.add(value.toString())
+        }
+    }
+
+    private fun itemText(item: JSONObject): String {
+        val values = mutableListOf<String>()
+        collectText(item, values)
+        return values.joinToString(" ")
+    }
+
+    private fun normalized(value: String): String =
+        value.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+
+    private fun itemId(item: JSONObject): String {
+        val keys = listOf("id", "ID", "facult", "FACULT", "potok", "POTOK", "group", "GROUP", "value")
+        for (key in keys) {
+            val value = item.optString(key).trim()
+            if (value.isNotBlank() && value != "null") return value
+        }
+        return ""
     }
 
     private fun listFrom(response: String): JSONArray {
-        val s = response.trim()
+        val s = response.trim().removePrefix("\uFEFF")
         if (s.startsWith("[")) return JSONArray(s)
-        return JSONObject(s).optJSONArray("list") ?: JSONArray()
+        if (!s.startsWith("{")) throw IllegalStateException("Сервис ОГУ вернул неожиданный ответ.")
+        val obj = JSONObject(s)
+        for (key in listOf("list", "data", "items", "result", "facult", "potok", "groups")) {
+            val array = obj.optJSONArray(key)
+            if (array != null) return array
+        }
+        // Some directory responses are objects keyed by record ID.
+        val values = JSONArray()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val value = obj.opt(keys.next())
+            if (value is JSONObject) values.put(value)
+        }
+        if (values.length() > 0) return values
+        throw IllegalStateException("Не удалось прочитать справочник ОГУ.")
     }
+
     private fun params(vararg pairs: Pair<String, String>) = mapOf("bot" to "1") + pairs.toMap()
 
     fun loadForWidget(): String {
         val faculties = listFrom(request(params("who" to "1", "request" to "facult")))
-        var facultyId: String? = null
+        var facultyId = ""
+        val facultyNames = mutableListOf<String>()
         for (i in 0 until faculties.length()) {
             val item = faculties.optJSONObject(i) ?: continue
-            val label = item.optString("title") + " " + item.optString("name")
-            if (label.contains("наук о Земле", true)) { facultyId = item.optString("id"); break }
+            val label = itemText(item)
+            facultyNames.add(label)
+            val normalizedLabel = normalized(label)
+            if (normalizedLabel.contains("земл") &&
+                (normalizedLabel.contains("наук") || normalizedLabel.contains("институт"))) {
+                facultyId = itemId(item)
+                if (facultyId.isNotBlank()) break
+            }
         }
-        val fid = facultyId?.takeIf { it.isNotBlank() } ?: return "Институт наук о Земле не найден в справочнике ОГУ."
-        val potoks = listFrom(request(params("facult" to fid)))
-        var potokId: String? = null
+        if (facultyId.isBlank()) {
+            val examples = facultyNames.take(8).joinToString("; ").take(420)
+            return if (examples.isBlank()) {
+                "Справочник ОГУ не вернул список институтов. Нажми «Обновить расписание» позже."
+            } else {
+                "Институт не распознан. В справочнике: $examples"
+            }
+        }
+
+        val potoks = listFrom(request(params("facult" to facultyId)))
+        var potokId = ""
         for (i in 0 until potoks.length()) {
             val item = potoks.optJSONObject(i) ?: continue
-            if (item.optString("name").contains("1 курс", true)) { potokId = item.optString("id"); break }
+            val label = normalized(itemText(item))
+            if ((label.contains("1курс") || label.contains("первыйкурс")) &&
+                itemId(item).isNotBlank()) {
+                potokId = itemId(item)
+                break
+            }
         }
-        val pid = potokId?.takeIf { it.isNotBlank() } ?: return "Поток 1 курса не найден."
-        val groups = listFrom(request(params("facult" to fid, "potok" to pid)))
-        var groupId: String? = null
+        if (potokId.isBlank()) return "Поток 1 курса не найден в справочнике ОГУ."
+
+        val groups = listFrom(request(params("facult" to facultyId, "potok" to potokId)))
+        val wantedGroup = normalized(GROUP_NAME)
+        var groupId = ""
         for (i in 0 until groups.length()) {
             val item = groups.optJSONObject(i) ?: continue
-            if (item.optString("name").equals(GROUP_NAME, true)) { groupId = item.optString("id"); break }
+            val names = normalized(itemText(item))
+            if (names.contains(wantedGroup) && itemId(item).isNotBlank()) {
+                groupId = itemId(item)
+                break
+            }
         }
-        val gid = groupId?.takeIf { it.isNotBlank() } ?: return "Группа $GROUP_NAME не найдена в текущем списке ОГУ."
-        val lessons = JSONArray(request(params("group" to gid)).trim())
+        if (groupId.isBlank()) return "Группа $GROUP_NAME не найдена в списке 1 курса ОГУ."
+
+        val lessonResponse = request(params("group" to groupId)).trim()
+        val lessons = if (lessonResponse.startsWith("[")) JSONArray(lessonResponse)
+            else listFrom(lessonResponse)
         val parser = SimpleDateFormat("dd-MMM-yy", Locale.US)
         val now = Date()
         val upcoming = mutableListOf<Pair<Date, JSONObject>>()
